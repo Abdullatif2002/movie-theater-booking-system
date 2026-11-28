@@ -10,6 +10,9 @@ import MovieDetails from "./pages/MovieDetails";
 import SeatSelection from "./pages/SeatSelection";
 import BookingSummary from "./pages/BookingSummary";
 import BookingConfirmation from "./pages/BookingConfirmation";
+import CorporateScreening from "./pages/CorporateScreening";
+import StaffLogin from "./pages/StaffLogin";
+import CorporateScreeningManagement from "./pages/CorporateScreeningManagement";
 
 export interface Movie {
   movie_id: number;
@@ -247,11 +250,19 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
-
+      <Route path="/corporate-screening"
+       element={<CorporateScreening />}
+      />
       <Route
         path="/movies/:movieId"
         element={<MovieDetails />}
       />
+      <Route path="/staff/login" element={<StaffLogin />} />
+
+<Route
+  path="/staff/corporate-screening"
+  element={<CorporateScreeningManagement />}
+/>
 
       <Route
         path="/showtimes/:showtimeId/seats"
