@@ -5,6 +5,7 @@ import cinemaRoutes from "./routes/cinemas";
 import roomRoutes from "./routes/rooms";
 import seatRoutes from "./routes/seats";
 import showtimeRoutes from "./routes/showtimes";
+import corporateScreeningRoutes from "./routes/corporateScreening";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -225,6 +226,7 @@ app.use("/api/cinemas", cinemaRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/seats", seatRoutes);
 app.use("/api/management/showtimes", showtimeRoutes);
+app.use("/api/corporate-screening", corporateScreeningRoutes);
 
 // --------------------------------------------------
 // Database connection test
