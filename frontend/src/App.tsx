@@ -13,6 +13,7 @@ import BookingConfirmation from "./pages/BookingConfirmation";
 import CorporateScreening from "./pages/CorporateScreening";
 import StaffLogin from "./pages/StaffLogin";
 import CorporateScreeningManagement from "./pages/CorporateScreeningManagement";
+import AdminDashboard from "./pages/AdminDashboard";
 
 export interface Movie {
   movie_id: number;
@@ -258,11 +259,9 @@ function App() {
         element={<MovieDetails />}
       />
       <Route path="/staff/login" element={<StaffLogin />} />
+      <Route path="/admin/*" element={<AdminDashboard />}/>
 
-<Route
-  path="/staff/corporate-screening"
-  element={<CorporateScreeningManagement />}
-/>
+     <Route path="/staff/corporate-screening" element={<CorporateScreeningManagement />}/>
 
       <Route
         path="/showtimes/:showtimeId/seats"
