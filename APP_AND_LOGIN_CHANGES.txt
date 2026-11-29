@@ -1,0 +1,37 @@
+APP.TSX CHANGES
+
+1. Add import:
+import AdminDashboard from "./pages/AdminDashboard";
+import { Navigate } from "react-router-dom";
+
+2. Add this component above App():
+function AdminRoute() {
+  const storedUser = sessionStorage.getItem("cinemax_user");
+  if (!sessionStorage.getItem("cinemax_token") || !storedUser) {
+    return <Navigate to="/staff/login" replace />;
+  }
+  try {
+    const user = JSON.parse(storedUser) as { role?: string };
+    return user.role === "admin"
+      ? <AdminDashboard />
+      : <Navigate to="/staff/corporate-screening" replace />;
+  } catch {
+    return <Navigate to="/staff/login" replace />;
+  }
+}
+
+3. Add this route inside <Routes>:
+<Route path="/admin/*" element={<AdminRoute />} />
+
+STAFFLOGIN.TSX CHANGE
+
+Replace:
+navigate("/staff/corporate-screening", { replace: true });
+
+With:
+navigate(
+  data.user.role === "admin" ? "/admin" : "/staff/corporate-screening",
+  { replace: true }
+);
+
+No other existing routes or booking/payment code needs to change.

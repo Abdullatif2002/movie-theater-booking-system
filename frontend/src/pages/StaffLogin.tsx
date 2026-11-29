@@ -48,7 +48,11 @@ function StaffLogin() {
         JSON.stringify(data.user)
       );
 
-      navigate("/staff/corporate-screening", { replace: true });
+      if (data.user.role === "admin") {
+  navigate("/admin", { replace: true });
+} else {
+  navigate("/staff/corporate-screening", { replace: true });
+}
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to login."
