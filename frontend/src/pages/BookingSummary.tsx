@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 interface Seat {
   seat_id: number;
@@ -43,6 +43,7 @@ type TicketSelections = Record<number, TicketPrice["ticket_type_code"]>;
 
 function BookingSummary() {
   const { showtimeId } = useParams<{ showtimeId: string }>();
+  const navigate = useNavigate();
 
   const [data, setData] = useState<SeatResponse | null>(null);
   const [movieTitle, setMovieTitle] = useState("");
@@ -244,6 +245,15 @@ function BookingSummary() {
       return;
     }
 
+    const token = sessionStorage.getItem("cinemax_token");
+
+    if (!token) {
+      navigate("/customer/login", {
+        state: { from: `/booking-summary/${showtimeId}` },
+      });
+      return;
+    }
+
     try {
       setSubmitting(true);
       setError("");
@@ -259,9 +269,9 @@ function BookingSummary() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            user_id: 1,
             showtime_id: Number(showtimeId),
             tickets,
           }),
