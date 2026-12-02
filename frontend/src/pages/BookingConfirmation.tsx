@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 interface Booking {
   booking_id: number;
@@ -37,16 +37,28 @@ interface BookingResponse {
 
 function BookingConfirmation() {
   const { bookingId } = useParams<{ bookingId: string }>();
+  const navigate = useNavigate();
 
   const [data, setData] = useState<BookingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   useEffect(() => {
     if (!bookingId || !/^\d+$/.test(bookingId)) {
       setError("Invalid booking ID.");
       setLoading(false);
+      return;
+    }
+
+    const token = sessionStorage.getItem("cinemax_token");
+
+    if (!token) {
+      navigate("/customer/login", {
+        state: { from: `/booking-confirmation/${bookingId}` },
+      });
       return;
     }
 
@@ -61,7 +73,12 @@ function BookingConfirmation() {
 
         const response = await fetch(
           `http://localhost:3000/api/bookings/${bookingId}`,
-          { cache: "no-store" }
+          {
+            cache: "no-store",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         const result: BookingResponse | { error?: string } =
@@ -121,7 +138,76 @@ function BookingConfirmation() {
         clearInterval(intervalId);
       }
     };
-  }, [bookingId]);
+  }, [bookingId, navigate]);
+
+  const cancelBooking = async () => {
+    if (!bookingId || cancelling || !data) return;
+
+    const token = sessionStorage.getItem("cinemax_token");
+
+    if (!token) {
+      navigate("/customer/login", {
+        state: { from: `/booking-confirmation/${bookingId}` },
+      });
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this booking? Your reserved seats will be released."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCancelling(true);
+      setCancelError("");
+
+      const response = await fetch(
+        `http://localhost:3000/api/bookings/${bookingId}/cancel`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const result: { error?: string; status?: string } =
+        await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to cancel this booking.");
+      }
+
+      // Refresh booking details so the cancelled status and released seats appear.
+      const refreshResponse = await fetch(
+        `http://localhost:3000/api/bookings/${bookingId}`,
+        {
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const refreshed: BookingResponse | { error?: string } =
+        await refreshResponse.json();
+
+      if (!refreshResponse.ok || !("booking" in refreshed)) {
+        throw new Error(
+          "Booking was cancelled, but its latest details could not be loaded. Please refresh this page."
+        );
+      }
+
+      setData(refreshed);
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : "Unable to cancel this booking."
+      );
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const formatPrice = (amount: number | string | null) => {
     if (amount === null || amount === undefined) return "—";
@@ -290,6 +376,30 @@ function BookingConfirmation() {
                 {refreshing
                   ? "Checking payment status..."
                   : "Waiting for payment confirmation..."}
+              </p>
+            </div>
+          )}
+
+          {isPending && (
+            <div className="mt-6">
+              {cancelError && (
+                <p
+                  role="alert"
+                  className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"
+                >
+                  {cancelError}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={cancelBooking}
+                disabled={cancelling}
+                className="w-full rounded-xl border border-red-500/50 px-5 py-3 font-bold text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {cancelling ? "Cancelling booking..." : "Cancel Booking"}
+              </button>
+              <p className="mt-2 text-xs text-zinc-500">
+                You can cancel while payment is still pending.
               </p>
             </div>
           )}

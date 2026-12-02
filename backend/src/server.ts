@@ -11,6 +11,11 @@ import cors from "cors";
 import dotenv from "dotenv";
 import Stripe from "stripe";
 import { pool } from "./db";
+import {
+  authenticateToken,
+  requireRole,
+  type AuthUser,
+} from "./middleware/auth";
 
 dotenv.config();
 
@@ -486,13 +491,16 @@ app.get("/api/showtimes/:showtimeId/seats", async (req, res) => {
 // Create pending booking and Stripe Checkout - FR-005
 // --------------------------------------------------
 
-app.post("/api/checkout-sessions", async (req, res) => {
-  const { user_id, showtime_id, tickets } = req.body;
+app.post(
+  "/api/checkout-sessions",
+  authenticateToken,
+  requireRole("customer"),
+  async (req, res) => {
+    const authUser = res.locals.authUser as AuthUser;
+    const { showtime_id, tickets } = req.body;
 
-  if (
-    !Number.isInteger(user_id) ||
-    user_id <= 0 ||
-    !Number.isInteger(showtime_id) ||
+    if (
+      !Number.isInteger(showtime_id) ||
     showtime_id <= 0 ||
     !Array.isArray(tickets) ||
     tickets.length === 0 ||
@@ -504,7 +512,7 @@ app.post("/api/checkout-sessions", async (req, res) => {
     )
   ) {
     return res.status(400).json({
-      error: "Valid user, showtime and ticket selections are required.",
+      error: "Valid showtime and ticket selections are required.",
     });
   }
 
@@ -548,7 +556,7 @@ app.post("/api/checkout-sessions", async (req, res) => {
       `SELECT user_id, full_name, email
        FROM users
        WHERE user_id = $1`,
-      [user_id]
+      [authUser.userId]
     );
 
     if (userResult.rows.length === 0) {
@@ -711,7 +719,7 @@ app.post("/api/checkout-sessions", async (req, res) => {
          ($1, $2, 'pending_payment', $3, 'EUR',
           NOW() + ($4 * INTERVAL '1 minute'))
        RETURNING booking_id`,
-      [user_id, showtime_id, totalAmount, HOLD_MINUTES]
+      [authUser.userId, showtime_id, totalAmount, HOLD_MINUTES]
     );
 
     bookingId = Number(bookingResult.rows[0].booking_id);
@@ -890,8 +898,13 @@ app.post("/api/checkout-sessions", async (req, res) => {
 // Booking Details API - FR-005
 // --------------------------------------------------
 
-app.get("/api/bookings/:bookingId", async (req, res) => {
-  const bookingId = Number(req.params.bookingId);
+app.get(
+  "/api/bookings/:bookingId",
+  authenticateToken,
+  requireRole("customer"),
+  async (req, res) => {
+    const authUser = res.locals.authUser as AuthUser;
+    const bookingId = Number(req.params.bookingId);
 
   if (!Number.isInteger(bookingId) || bookingId <= 0) {
     return res.status(400).json({
@@ -927,8 +940,9 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
        JOIN movies m ON st.movie_id = m.movie_id
        JOIN screening_rooms sr ON st.room_id = sr.room_id
        JOIN cinemas c ON sr.cinema_id = c.cinema_id
-       WHERE b.booking_id = $1`,
-      [bookingId]
+       WHERE b.booking_id = $1
+         AND b.user_id = $2`,
+      [bookingId, authUser.userId]
     );
 
     if (bookingResult.rows.length === 0) {
@@ -964,6 +978,130 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
     });
   }
 });
+// --------------------------------------------------
+// Booking Cancellation API - BR-005
+// --------------------------------------------------
+
+app.post(
+  "/api/bookings/:bookingId/cancel",
+  authenticateToken,
+  requireRole("customer"),
+  async (req, res) => {
+    const bookingId = Number(req.params.bookingId);
+    const authUser = res.locals.authUser as AuthUser;
+
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return res.status(400).json({
+        error: "Invalid booking ID.",
+      });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      const bookingResult = await client.query(
+        `SELECT
+            booking_id,
+            user_id,
+            status,
+            stripe_checkout_session_id
+         FROM bookings
+         WHERE booking_id = $1
+         FOR UPDATE`,
+        [bookingId]
+      );
+
+      if (
+        bookingResult.rows.length === 0 ||
+        bookingResult.rows[0].user_id !== authUser.userId
+      ) {
+        await client.query("ROLLBACK");
+
+        return res.status(404).json({
+          error: "Booking not found.",
+        });
+      }
+
+      const booking = bookingResult.rows[0];
+
+      if (booking.status !== "pending_payment") {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          error: "Only pending payment bookings can be cancelled.",
+        });
+      }
+
+      // Expire the Stripe Checkout session before cancelling.
+      if (booking.stripe_checkout_session_id) {
+        const stripeClient = getStripeClient();
+
+        const session = await stripeClient.checkout.sessions.retrieve(
+          booking.stripe_checkout_session_id
+        );
+
+        if (
+          session.status === "complete" ||
+          session.payment_status === "paid"
+        ) {
+          await client.query("ROLLBACK");
+
+          return res.status(409).json({
+            error: "Payment has already been completed. Booking cannot be cancelled.",
+          });
+        }
+
+        if (session.status === "open") {
+          await stripeClient.checkout.sessions.expire(
+            booking.stripe_checkout_session_id
+          );
+        } else if (session.status !== "expired") {
+          await client.query("ROLLBACK");
+
+          return res.status(409).json({
+            error: "Stripe Checkout session cannot be cancelled.",
+          });
+        }
+      }
+
+      // Release reserved seats.
+      await client.query(
+        `DELETE FROM booking_seats
+         WHERE booking_id = $1`,
+        [bookingId]
+      );
+
+      // Update booking status.
+      await client.query(
+        `UPDATE bookings
+         SET status = 'cancelled'
+         WHERE booking_id = $1
+           AND status = 'pending_payment'`,
+        [bookingId]
+      );
+
+      await client.query("COMMIT");
+
+      return res.status(200).json({
+        message: "Booking cancelled successfully.",
+        booking_id: bookingId,
+        status: "cancelled",
+      });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+
+      console.error("Booking cancellation error:", error);
+
+      return res.status(500).json({
+        error: "Failed to cancel booking.",
+      });
+    } finally {
+      client.release();
+    }
+  }
+);
 
 // --------------------------------------------------
 // Start server
