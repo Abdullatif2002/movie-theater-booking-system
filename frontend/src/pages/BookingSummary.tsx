@@ -183,14 +183,37 @@ function BookingSummary() {
         setSelectedSeats(chosenSeats);
         setTicketPrices(prices);
 
-        // Adult is the default ticket category for every seat.
-        const defaults: TicketSelections = {};
+        // Restore ticket categories saved before customer login.
+        const savedSelections = sessionStorage.getItem(
+          `ticketSelections-${showtimeId}`
+        );
+
+        let restoredSelections: Record<number, unknown> = {};
+
+        if (savedSelections) {
+          try {
+            restoredSelections = JSON.parse(savedSelections);
+          } catch {
+            restoredSelections = {};
+          }
+        }
+
+        const validTypes = ["adult", "child", "accessible"];
+        const selections: TicketSelections = {};
 
         chosenSeats.forEach((seat) => {
-          defaults[seat.seat_id] = "adult";
+          const savedType = restoredSelections[seat.seat_id];
+          selections[seat.seat_id] =
+            typeof savedType === "string" && validTypes.includes(savedType)
+              ? (savedType as TicketPrice["ticket_type_code"])
+              : "adult";
         });
 
-        setTicketSelections(defaults);
+        setTicketSelections(selections);
+        sessionStorage.setItem(
+          `ticketSelections-${showtimeId}`,
+          JSON.stringify(selections)
+        );
       } catch (err) {
         setError(
           err instanceof Error
@@ -209,10 +232,19 @@ function BookingSummary() {
     seatId: number,
     ticketType: TicketPrice["ticket_type_code"]
   ) => {
-    setTicketSelections((previous) => ({
-      ...previous,
+    const updatedSelections = {
+      ...ticketSelections,
       [seatId]: ticketType,
-    }));
+    };
+
+    setTicketSelections(updatedSelections);
+
+    if (showtimeId) {
+      sessionStorage.setItem(
+        `ticketSelections-${showtimeId}`,
+        JSON.stringify(updatedSelections)
+      );
+    }
   };
 
   // Calculate the customer-facing price using the discount returned by the API.

@@ -1,12 +1,21 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 const API_URL = "http://localhost:3000/api/auth/login";
 
 function CustomerLogin() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Return to the page that required customer authentication.
+  const from = (location.state as { from?: string } | null)?.from;
+
+  const returnTo =
+    from && from.startsWith("/") && !from.startsWith("//")
+      ? from
+      : "/";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +51,8 @@ function CustomerLogin() {
       sessionStorage.setItem("cinemax_token", data.token);
       sessionStorage.setItem("cinemax_user", JSON.stringify(data.user));
 
-      navigate("/", { replace: true });
+      // Return to the original booking page after successful login.
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to login.");
     } finally {
@@ -66,16 +76,23 @@ function CustomerLogin() {
         </p>
 
         {error && (
-          <div role="alert" className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+          <div
+            role="alert"
+            className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
+          >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-5">
           <div>
-            <label htmlFor="customer-email" className="mb-2 block text-sm text-zinc-300">
+            <label
+              htmlFor="customer-email"
+              className="mb-2 block text-sm text-zinc-300"
+            >
               Email address
             </label>
+
             <input
               id="customer-email"
               type="email"
@@ -88,9 +105,13 @@ function CustomerLogin() {
           </div>
 
           <div>
-            <label htmlFor="customer-password" className="mb-2 block text-sm text-zinc-300">
+            <label
+              htmlFor="customer-password"
+              className="mb-2 block text-sm text-zinc-300"
+            >
               Password
             </label>
+
             <input
               id="customer-password"
               type="password"
@@ -111,7 +132,10 @@ function CustomerLogin() {
           </button>
         </form>
 
-        <Link to="/" className="mt-6 block text-center text-sm text-zinc-500 hover:text-white">
+        <Link
+          to="/"
+          className="mt-6 block text-center text-sm text-zinc-500 hover:text-white"
+        >
           Back to Home
         </Link>
       </div>
