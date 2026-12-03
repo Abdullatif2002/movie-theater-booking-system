@@ -10,6 +10,47 @@ import {
 
 const router = Router();
 
+
+// Customer registration
+router.post("/register", async (req: Request, res: Response) => {
+  const { full_name, email, password } = req.body;
+
+  if (typeof full_name !== "string" || !full_name.trim() ||
+      typeof email !== "string" || !email.trim() ||
+      typeof password !== "string" || password.length < 8) {
+    return res.status(400).json({
+      error: "Full name, a valid email address, and a password of at least 8 characters are required.",
+    });
+  }
+
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    return res.status(500).json({ error: "Authentication service is not configured." });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await pool.query(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES ($1, LOWER($2), $3, 'customer')
+       RETURNING user_id, full_name, email, role`,
+      [full_name.trim(), email.trim(), passwordHash]
+    );
+    const user = result.rows[0];
+    const token = jwt.sign(
+      { email: user.email, role: user.role }, secret,
+      { subject: String(user.user_id), expiresIn: "8h" }
+    );
+    return res.status(201).json({ message: "Account created successfully.", token, user });
+  } catch (error: unknown) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+      return res.status(409).json({ error: "An account with this email already exists. Please sign in." });
+    }
+    console.error("Customer registration error:", error);
+    return res.status(500).json({ error: "Unable to create your account." });
+  }
+});
+
 // Customer, Staff and Admin Login
 router.post("/login", async (req: Request, res: Response) => {
   const { email, password } = req.body;

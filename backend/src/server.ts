@@ -968,8 +968,10 @@ app.post(
         success_url:
           `${process.env.CLIENT_URL}/booking-confirmation/${bookingId}` +
           "?payment=processing&session_id={CHECKOUT_SESSION_ID}",
+        // Return to the existing booking page so the customer can resume
+        // payment or cancel the pending booking without selecting seats again.
         cancel_url:
-          `${process.env.CLIENT_URL}/booking-summary/${showtime_id}` +
+          `${process.env.CLIENT_URL}/booking-confirmation/${bookingId}` +
           "?payment=cancelled",
       },
       {
@@ -1068,6 +1070,52 @@ app.post(
 });
 
 // --------------------------------------------------
+// Customer booking history
+// --------------------------------------------------
+app.get(
+  "/api/bookings/my",
+  authenticateToken,
+  requireRole("customer"),
+  async (_req, res) => {
+    const authUser = res.locals.authUser as AuthUser;
+    try {
+      await releaseExpiredBookings();
+      const result = await pool.query(
+        `SELECT
+           b.booking_id, b.showtime_id, b.created_at,
+           b.status AS payment_status, b.total_amount_cents, b.currency,
+           b.paid_at, b.expires_at, m.title AS movie_title,
+           st.screening_time, c.name AS cinema_name,
+           c.location AS cinema_location, sr.room_name,
+           COALESCE(
+             json_agg(json_build_object(
+               'seat_id', s.seat_id, 'row_label', s.row_label,
+               'seat_number', s.seat_number,
+               'ticket_type_code', bs.ticket_type_code
+             ) ORDER BY s.row_label, s.seat_number)
+             FILTER (WHERE s.seat_id IS NOT NULL), '[]'::json
+           ) AS seats
+         FROM bookings b
+         JOIN showtimes st ON b.showtime_id = st.showtime_id
+         JOIN movies m ON st.movie_id = m.movie_id
+         JOIN screening_rooms sr ON st.room_id = sr.room_id
+         JOIN cinemas c ON sr.cinema_id = c.cinema_id
+         LEFT JOIN booking_seats bs ON b.booking_id = bs.booking_id
+         LEFT JOIN seats s ON bs.seat_id = s.seat_id
+         WHERE b.user_id = $1
+         GROUP BY b.booking_id, m.title, st.screening_time, c.name, c.location, sr.room_name
+         ORDER BY b.created_at DESC`,
+        [authUser.userId]
+      );
+      return res.status(200).json({ bookings: result.rows });
+    } catch (error) {
+      console.error("Customer booking history error:", error);
+      return res.status(500).json({ error: "Unable to load your bookings." });
+    }
+  }
+);
+
+// --------------------------------------------------
 // Booking Details API - FR-005
 // --------------------------------------------------
 
@@ -1151,6 +1199,93 @@ app.get(
     });
   }
 });
+// --------------------------------------------------
+// Resume existing Stripe Checkout session
+// --------------------------------------------------
+
+app.post(
+  "/api/bookings/:bookingId/continue-payment",
+  authenticateToken,
+  requireRole("customer"),
+  async (req, res) => {
+    const bookingId = Number(req.params.bookingId);
+    const authUser = res.locals.authUser as AuthUser;
+
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return res.status(400).json({ error: "Invalid booking ID." });
+    }
+
+    try {
+      await releaseExpiredBookings();
+
+      const bookingResult = await pool.query(
+        `SELECT booking_id, user_id, status, expires_at,
+                stripe_checkout_session_id
+         FROM bookings
+         WHERE booking_id = $1 AND user_id = $2`,
+        [bookingId, authUser.userId]
+      );
+
+      if (bookingResult.rows.length === 0) {
+        return res.status(404).json({ error: "Booking not found." });
+      }
+
+      const booking = bookingResult.rows[0];
+
+      if (booking.status !== "pending_payment") {
+        return res.status(409).json({
+          error: "This booking is no longer awaiting payment.",
+          status: booking.status,
+        });
+      }
+
+      if (!booking.expires_at || new Date(booking.expires_at).getTime() <= Date.now()) {
+        await releaseExpiredBookings();
+        return res.status(409).json({
+          error: "The payment deadline has passed. This booking has expired.",
+          status: "expired",
+        });
+      }
+
+      if (!booking.stripe_checkout_session_id) {
+        return res.status(409).json({
+          error: "No active Stripe Checkout session exists for this booking.",
+        });
+      }
+
+      const stripeClient = getStripeClient();
+      const session = await stripeClient.checkout.sessions.retrieve(
+        booking.stripe_checkout_session_id
+      );
+
+      if (session.status === "complete" || session.payment_status === "paid") {
+        return res.status(409).json({
+          error: "Payment is already being confirmed. Please wait a moment.",
+          status: "processing",
+        });
+      }
+
+      if (session.status !== "open" || !session.url) {
+        return res.status(409).json({
+          error: "The Stripe Checkout session has expired. Please make a new booking.",
+          status: "expired",
+        });
+      }
+
+      return res.status(200).json({
+        booking_id: bookingId,
+        checkout_url: session.url,
+        status: "pending_payment",
+      });
+    } catch (error) {
+      console.error("Continue payment error:", error);
+      return res.status(500).json({
+        error: "Unable to reopen the Stripe payment page. Please try again.",
+      });
+    }
+  }
+);
+
 // --------------------------------------------------
 // Booking Cancellation API - BR-005
 // --------------------------------------------------

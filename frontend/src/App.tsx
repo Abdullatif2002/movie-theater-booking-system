@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { Route, Routes, Link } from "react-router-dom";
+import { Route, Routes, Link, useLocation } from "react-router-dom";
 import "./App.css";
 
 import Navbar from "./components/Navbar";
@@ -13,6 +13,8 @@ import BookingConfirmation from "./pages/BookingConfirmation";
 import CorporateScreening from "./pages/CorporateScreening";
 import StaffLogin from "./pages/StaffLogin";
 import CustomerLogin from "./pages/CustomerLogin";
+import CustomerRegister from "./pages/CustomerRegister";
+import CustomerAccount from "./pages/CustomerAccount";
 import CorporateScreeningManagement from "./pages/CorporateScreeningManagement";
 import AdminDashboard from "./pages/AdminDashboard";
 
@@ -22,6 +24,23 @@ export interface Movie {
   description: string;
   duration: number;
   poster_image: string | null;
+}
+
+function ScrollToHash() {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.hash) {
+      const targetId = decodeURIComponent(location.hash.slice(1));
+      window.setTimeout(() => {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    } else if (location.pathname !== "/") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [location.pathname, location.hash]);
+
+  return null;
 }
 
 function HomePage() {
@@ -169,7 +188,7 @@ function HomePage() {
         </div>
 
         {loading && (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
@@ -187,7 +206,7 @@ function HomePage() {
         )}
 
         {!loading && !error && filteredMovies.length > 0 && (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {filteredMovies.map((movie) => (
               <MovieCard key={movie.movie_id} movie={movie} />
             ))}
@@ -211,6 +230,36 @@ function HomePage() {
             </button>
           </div>
         )}
+        <section id="experience" className="mx-auto mt-20 max-w-[1440px] scroll-mt-28">
+          <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#17131a] to-[#0e0e13] p-7 sm:p-10">
+              <p className="text-[11px] font-black uppercase tracking-[0.24em] text-red-400">More than a movie</p>
+              <h2 className="mt-4 max-w-xl text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl">Make room for a story worth remembering.</h2>
+              <p className="mt-4 max-w-xl text-sm leading-7 text-zinc-400">Pick a movie, find a screening that works for you and reserve your seats in just a few steps.</p>
+              <a href="#movies" className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-red-400 transition hover:text-red-300">Find your next movie <span aria-hidden="true">→</span></a>
+            </div>
+            <div className="rounded-3xl border border-red-500/20 bg-[radial-gradient(circle_at_top_right,rgba(220,38,38,0.2),transparent_55%),#121116] p-7 sm:p-10">
+              <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600/15 text-2xl text-red-400" aria-hidden="true">✦</div>
+              <p className="text-[11px] font-black uppercase tracking-[0.24em] text-red-400">Your event. Your cinema.</p>
+              <h2 className="mt-3 text-2xl font-black text-white">Private & corporate screenings</h2>
+              <p className="mt-3 text-sm leading-7 text-zinc-400">Bring your team, friends or organisation together for a private cinema experience.</p>
+              <Link to="/corporate-screening" className="mt-6 inline-flex rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500">Explore private screening <span className="ml-2" aria-hidden="true">↗</span></Link>
+            </div>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-3">
+            {[
+              ["01", "Discover", "Browse the movies currently available at CINEMAX."],
+              ["02", "Choose", "Select a screening and pick the seats you prefer."],
+              ["03", "Enjoy", "Complete your booking and get ready for the big screen."]
+            ].map(([number, title, description]) => (
+              <div key={number} className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-6">
+                <p className="text-xs font-black tracking-[0.2em] text-red-500">{number}</p>
+                <h3 className="mt-4 text-lg font-bold text-white">{title}</h3>
+                <p className="mt-2 text-sm leading-6 text-zinc-400">{description}</p>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
 
       <footer
@@ -250,6 +299,8 @@ function NotFound() {
 
 function App() {
   return (
+    <>
+    <ScrollToHash />
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/corporate-screening"
@@ -261,6 +312,8 @@ function App() {
       />
       <Route path="/staff/login" element={<StaffLogin />} />
       <Route path="/customer/login" element={<CustomerLogin />} />
+      <Route path="/customer/register" element={<CustomerRegister />} />
+      <Route path="/account" element={<CustomerAccount />} />
       <Route path="/admin/*" element={<AdminDashboard />}/>
 
      <Route path="/staff/corporate-screening" element={<CorporateScreeningManagement />}/>
@@ -281,6 +334,7 @@ function App() {
 
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </>
   );
 }
 
