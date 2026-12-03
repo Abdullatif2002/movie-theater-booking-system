@@ -39,6 +39,140 @@ function getStripeClient(): Stripe {
   return stripe;
 }
 
+// --------------------------------------------------
+// TMDB movie metadata with local database fallback
+// --------------------------------------------------
+
+type TmdbMovieDetails = {
+  overview?: string;
+  poster_path?: string | null;
+  runtime?: number | null;
+};
+
+type TmdbSearchResponse = {
+  results?: Array<{
+    id?: number;
+    title?: string;
+    overview?: string;
+    poster_path?: string | null;
+    release_date?: string;
+  }>;
+};
+
+type CachedMovieMetadata = {
+  expiresAt: number;
+  value: {
+    description?: string;
+    duration?: number;
+    poster_image?: string;
+  } | null;
+};
+
+const tmdbCache = new Map<string, CachedMovieMetadata>();
+const TMDB_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const TMDB_NEGATIVE_CACHE_TTL_MS = 30 * 60 * 1000;
+const TMDB_TIMEOUT_MS = 2500;
+
+async function fetchTmdbJson<T>(url: string): Promise<T | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TMDB_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    // TMDB is optional: timeout/network/API failures use local movie data.
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeMovieTitle(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+async function getTmdbMovieMetadata(title: string) {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return null;
+
+  const cacheKey = normalizeMovieTitle(title);
+  const cached = tmdbCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const encodedKey = encodeURIComponent(apiKey);
+  const searchUrl =
+    `https://api.themoviedb.org/3/search/movie?api_key=${encodedKey}` +
+    `&query=${encodeURIComponent(title)}&include_adult=false&language=en-US`;
+
+  const search = await fetchTmdbJson<TmdbSearchResponse>(searchUrl);
+  const exactMatch = search?.results?.find(
+    (movie) =>
+      typeof movie.title === "string" &&
+      normalizeMovieTitle(movie.title) === cacheKey
+  );
+
+  if (!exactMatch) {
+    tmdbCache.set(cacheKey, {
+      value: null,
+      expiresAt: Date.now() + TMDB_NEGATIVE_CACHE_TTL_MS,
+    });
+    return null;
+  }
+
+  const metadata: NonNullable<CachedMovieMetadata["value"]> = {};
+  if (exactMatch.overview?.trim()) metadata.description = exactMatch.overview;
+  if (exactMatch.poster_path) {
+    metadata.poster_image =
+      `https://image.tmdb.org/t/p/w500${exactMatch.poster_path}`;
+  }
+
+  // Fetch runtime from the matched movie details when available.
+  const matchedId = exactMatch.id;
+  if (matchedId) {
+    const details = await fetchTmdbJson<TmdbMovieDetails>(
+      `https://api.themoviedb.org/3/movie/${matchedId}?api_key=${encodedKey}&language=en-US`
+    );
+    if (details?.runtime && details.runtime > 0) {
+      metadata.duration = details.runtime;
+    }
+    if (details?.overview?.trim()) metadata.description = details.overview;
+    if (details?.poster_path) {
+      metadata.poster_image =
+        `https://image.tmdb.org/t/p/w500${details.poster_path}`;
+    }
+  }
+
+  tmdbCache.set(cacheKey, {
+    value: metadata,
+    expiresAt: Date.now() + TMDB_CACHE_TTL_MS,
+  });
+  return metadata;
+}
+
+async function enrichMovieWithTmdb<T extends {
+  title: string;
+  description: string | null;
+  duration: number | null;
+  poster_image: string | null;
+}>(movie: T) {
+  const metadata = await getTmdbMovieMetadata(movie.title);
+  if (!metadata) return { ...movie, metadata_source: "local" as const };
+
+  return {
+    ...movie,
+    description: metadata.description || movie.description,
+    duration: metadata.duration || movie.duration,
+    poster_image: metadata.poster_image || movie.poster_image,
+    metadata_source: "tmdb" as const,
+  };
+}
+
 // Expired pending bookings release their seats.
 // Booking records remain in the database for history.
 async function releaseExpiredBookings(): Promise<void> {
@@ -284,7 +418,13 @@ app.get("/api/movies", async (_req, res) => {
        ORDER BY movie_id`
     );
 
-    return res.status(200).json(result.rows);
+    // Enrich local movie records with exact-title TMDB matches. If TMDB is
+    // unavailable, each movie is returned unchanged from PostgreSQL.
+    const movies = await Promise.all(
+      result.rows.map((movie) => enrichMovieWithTmdb(movie))
+    );
+
+    return res.status(200).json(movies);
   } catch (error) {
     console.error("Error retrieving movies:", error);
 
