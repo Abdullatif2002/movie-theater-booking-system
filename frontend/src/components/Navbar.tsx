@@ -1,44 +1,72 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 function Navbar() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [customer, setCustomer] = useState<{ full_name?: string; role?: string } | null>(null);
+  const location = useLocation();
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem("cinemax_user") || "null");
+      setCustomer(stored?.role === "customer" ? stored : null);
+    } catch {
+      setCustomer(null);
+    }
+  }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname, location.hash]);
+
+  const linkClass = "rounded-lg px-3 py-2 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white";
+
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#09090d]/90 backdrop-blur-xl">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-10">
-        <Link to="/" className="text-2xl font-black tracking-tighter">
-          CINE<span className="text-red-500">MAX</span>
-          <span className="ml-2 align-top text-[9px] font-medium tracking-[0.25em] text-zinc-500">
-            CINEMAS
-          </span>
+    <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#08080b]/90 backdrop-blur-2xl">
+      <nav className="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-4 sm:px-8 lg:px-10" aria-label="Main navigation">
+        <Link to="/" className="group flex items-center gap-3" aria-label="CINEMAX home">
+          <span className="text-[25px] font-black tracking-[-0.07em] text-white">CINE<span className="text-red-500">MAX</span></span>
+          <span className="hidden border-l border-white/15 pl-3 text-[9px] font-semibold uppercase leading-4 tracking-[0.3em] text-zinc-500 sm:block">The cinema<br />experience</span>
         </Link>
 
-        <div className="hidden items-center gap-9 text-sm font-medium text-zinc-400 md:flex">
-          <Link to="/" className="transition hover:text-white">
-            Home
-          </Link>
+        <div className="hidden items-center gap-2 md:flex">
+          <Link to="/" className={linkClass}>Home</Link>
+          <Link to="/#movies" className={linkClass}>Movies</Link>
+          <Link to="/corporate-screening" className={linkClass}>Corporate Screening</Link>
+          <Link to="/#contact" className={linkClass}>Contact</Link>
+        </div>
 
-          <Link to="/#movies" className="transition hover:text-white">
-            Movies
-          </Link>
-
-          <Link
-            to="/corporate-screening"
-            className="transition hover:text-white"
-          >
-            Corporate Screening
-          </Link>
-
-          <Link to="/#contact" className="transition hover:text-white">
-            Contact
+        <div className="hidden items-center gap-2 md:flex">
+          {customer ? (
+            <Link to="/account" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white transition hover:border-red-500/40 hover:bg-white/[0.07]">
+              <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-black">{customer.full_name?.charAt(0).toUpperCase() || "C"}</span>
+              {customer.full_name || "My Account"}
+            </Link>
+          ) : (
+            <Link to="/customer/login" className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-zinc-200 transition hover:border-red-500/50 hover:text-white">Customer Login</Link>
+          )}
+          <Link to="/corporate-screening" className="rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-red-950/30 transition hover:-translate-y-0.5 hover:bg-red-500">
+            Private Screening <span className="ml-2" aria-hidden="true">↗</span>
           </Link>
         </div>
 
-        <Link
-          to="/corporate-screening"
-          className="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-bold transition hover:bg-red-500 hover:shadow-lg hover:shadow-red-600/20"
-        >
-          Private Screening
-        </Link>
+        <button type="button" className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 text-white transition hover:bg-white/10 md:hidden" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+          {menuOpen ? <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg> : <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M4 12h16M4 17h16" /></svg>}
+        </button>
       </nav>
+
+      {menuOpen && (
+        <div className="border-t border-white/10 bg-[#0d0d12] px-5 py-4 md:hidden">
+          <div className="mx-auto flex max-w-[1440px] flex-col gap-1">
+            <Link to="/" className={linkClass}>Home</Link>
+            <Link to="/#movies" className={linkClass}>Movies</Link>
+            <Link to="/corporate-screening" className={linkClass}>Corporate Screening</Link>
+            <Link to="/#contact" className={linkClass}>Contact</Link>
+            {customer ? <Link to="/account" className={linkClass}>My Account · {customer.full_name || "Customer"}</Link> : <Link to="/customer/login" className={linkClass}>Customer Login</Link>}
+            <Link to="/corporate-screening" className="mt-2 rounded-xl bg-red-600 px-4 py-3 text-center text-sm font-bold text-white">Private Screening</Link>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

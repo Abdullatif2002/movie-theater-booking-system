@@ -44,6 +44,8 @@ function BookingConfirmation() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [continuingPayment, setContinuingPayment] = useState(false);
+  const [continueError, setContinueError] = useState("");
   const [cancelError, setCancelError] = useState("");
 
   useEffect(() => {
@@ -139,6 +141,45 @@ function BookingConfirmation() {
       }
     };
   }, [bookingId, navigate]);
+
+  const continuePayment = async () => {
+    if (!bookingId || continuingPayment) return;
+
+    const token = sessionStorage.getItem("cinemax_token");
+    if (!token) {
+      navigate("/customer/login", {
+        state: { from: `/booking-confirmation/${bookingId}` },
+      });
+      return;
+    }
+
+    try {
+      setContinuingPayment(true);
+      setContinueError("");
+
+      const response = await fetch(
+        `http://localhost:3000/api/bookings/${bookingId}/continue-payment`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      const result: { checkout_url?: string; error?: string; status?: string } =
+        await response.json();
+
+      if (!response.ok || !result.checkout_url) {
+        throw new Error(result.error || "Unable to reopen Stripe Checkout.");
+      }
+
+      window.location.assign(result.checkout_url);
+    } catch (err) {
+      setContinueError(
+        err instanceof Error ? err.message : "Unable to continue payment."
+      );
+      setContinuingPayment(false);
+    }
+  };
 
   const cancelBooking = async () => {
     if (!bookingId || cancelling || !data) return;
@@ -244,9 +285,9 @@ function BookingConfirmation() {
 
       case "pending_payment":
         return {
-          title: "Payment is processing",
+          title: "Payment is pending",
           subtitle:
-            "We are waiting for Stripe to confirm your payment. This page updates automatically.",
+            "Your seats are temporarily reserved. Continue to Stripe to complete payment, or cancel this booking to release the seats.",
           label: "Payment pending",
           color: "yellow",
           icon: "…",
@@ -381,7 +422,15 @@ function BookingConfirmation() {
           )}
 
           {isPending && (
-            <div className="mt-6">
+            <div className="mt-6 space-y-3">
+              {continueError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"
+                >
+                  {continueError}
+                </p>
+              )}
               {cancelError && (
                 <p
                   role="alert"
@@ -392,14 +441,22 @@ function BookingConfirmation() {
               )}
               <button
                 type="button"
+                onClick={continuePayment}
+                disabled={continuingPayment || cancelling}
+                className="w-full rounded-xl bg-red-600 px-5 py-3 font-bold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {continuingPayment ? "Opening Stripe Checkout..." : "Continue to Payment"}
+              </button>
+              <button
+                type="button"
                 onClick={cancelBooking}
-                disabled={cancelling}
+                disabled={cancelling || continuingPayment}
                 className="w-full rounded-xl border border-red-500/50 px-5 py-3 font-bold text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {cancelling ? "Cancelling booking..." : "Cancel Booking"}
               </button>
               <p className="mt-2 text-xs text-zinc-500">
-                You can cancel while payment is still pending.
+                Continue payment in Stripe or cancel to release your seats immediately.
               </p>
             </div>
           )}

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link } from "react-router-dom";
+import Navbar from "../components/Navbar";
 
 const API_URL = "http://localhost:3000/api/corporate-screening";
 
@@ -101,23 +102,37 @@ function CorporateScreening() {
     "mb-2 block text-sm font-medium text-zinc-300";
 
   return (
-    <div className="min-h-screen bg-[#09090d] px-5 py-12 text-white sm:px-8">
-      <div className="mx-auto max-w-3xl">
-        <Link
-          to="/"
-          className="text-sm font-semibold text-zinc-400 transition hover:text-red-500"
-        >
-          ← Back to CINEMAX
+    <div className="min-h-screen bg-[#09090d] text-white">
+      <Navbar />
+      <main className="px-5 py-12 sm:px-8 lg:py-16">
+      <div className="mx-auto max-w-5xl">
+        <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-400 transition hover:text-red-400">
+          <span aria-hidden="true">←</span> Back to CINEMAX
         </Link>
 
-        <div className="mt-8 rounded-2xl border border-white/10 bg-[#111116] p-6 sm:p-10">
+        <div className="mt-7 grid gap-6 lg:grid-cols-[0.72fr_1.28fr] lg:items-start">
+          <aside className="pt-4 lg:sticky lg:top-28">
+            <p className="text-xs font-black uppercase tracking-[0.28em] text-red-400">A cinema of your own</p>
+            <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-5xl">Make it a <span className="text-red-500">private</span> screening.</h1>
+            <p className="mt-5 text-sm leading-7 text-zinc-400">Host a company event, celebrate a special occasion or bring your group together for a private movie experience.</p>
+            <div className="mt-8 space-y-4">
+              {[["01", "Tell us about your event"], ["02", "Choose your preferred date"], ["03", "Our team will contact you"]].map(([n, label]) => (
+                <div key={n} className="flex items-center gap-4 border-t border-white/10 pt-4">
+                  <span className="text-xs font-black tracking-widest text-red-400">{n}</span>
+                  <span className="text-sm font-medium text-zinc-300">{label}</span>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          <div className="rounded-3xl border border-white/10 bg-[#121218] p-6 shadow-2xl shadow-black/30 sm:p-9">
           <p className="text-xs font-bold uppercase tracking-[0.3em] text-red-500">
             Private Cinema Experience
           </p>
 
-          <h1 className="mt-3 text-3xl font-black sm:text-4xl">
-            Corporate <span className="text-red-500">Screening</span>
-          </h1>
+          <h2 className="mt-3 text-2xl font-black sm:text-3xl">
+            Screening request <span className="text-red-500">form</span>
+          </h2>
 
           <p className="mt-3 text-sm leading-6 text-zinc-400">
             Planning a private movie screening for your company,
@@ -234,7 +249,7 @@ function CorporateScreening() {
                   min={getToday()}
                   value={form.preferred_date}
                   onChange={handleChange}
-                  className={inputClass}
+                  className={`${inputClass} date-time-input`}
                   required
                 />
               </div>
@@ -250,7 +265,7 @@ function CorporateScreening() {
                   type="time"
                   value={form.preferred_time}
                   onChange={handleChange}
-                  className={inputClass}
+                  className={`${inputClass} date-time-input`}
                   required
                 />
               </div>
@@ -303,8 +318,13 @@ function CorporateScreening() {
               Our team will contact you regarding availability.
             </p>
           </form>
+          </div>
         </div>
       </div>
+      </main>
+      <footer id="contact" className="border-t border-white/10 px-5 py-7 text-center text-xs text-zinc-500 sm:px-8">
+        <span className="font-black text-white">CINE<span className="text-red-500">MAX</span></span> · Your cinema experience.
+      </footer>
     </div>
   );
 }

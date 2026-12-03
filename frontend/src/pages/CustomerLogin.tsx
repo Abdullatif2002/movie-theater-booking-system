@@ -15,7 +15,7 @@ function CustomerLogin() {
   const returnTo =
     from && from.startsWith("/") && !from.startsWith("//")
       ? from
-      : "/";
+      : "/account";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -132,9 +132,13 @@ function CustomerLogin() {
           </button>
         </form>
 
+        <p className="mt-6 text-center text-sm text-zinc-400">
+          New to CINEMAX? <Link to="/customer/register" className="font-semibold text-red-400 hover:text-red-300">Create an account</Link>
+        </p>
+
         <Link
           to="/"
-          className="mt-6 block text-center text-sm text-zinc-500 hover:text-white"
+          className="mt-4 block text-center text-sm text-zinc-500 hover:text-white"
         >
           Back to Home
         </Link>

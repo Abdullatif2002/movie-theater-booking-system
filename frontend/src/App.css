@@ -1,17 +1,16 @@
-
-/* CINEMAX global component styles */
-
-::selection {
-  background: #dc2626;
-  color: white;
+::selection { background: #dc2626; color: #fff; }
+:root { color-scheme: dark; }
+body { min-width: 320px; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 3px;
 }
-
-body {
-  min-width: 320px;
+.date-time-input { color-scheme: dark; }
+.date-time-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.9;
+  cursor: pointer;
 }
-
-button,
-a,
-input {
-  -webkit-tap-highlight-color: transparent;
-}
+.date-time-input::-webkit-clear-button,
+.date-time-input::-webkit-inner-spin-button { filter: invert(1); }
