@@ -639,12 +639,15 @@ app.post(
       );
     }
 
-    // Load authoritative prices from database
+    // Load authoritative prices and discounts from the database.
+    // Showtime-specific prices override the ticket type's base price;
+    // the configured discount is then applied to that price.
     const priceResult = await client.query(
       `SELECT
           tt.ticket_type_code,
           COALESCE(stp.price_cents, tt.price_cents) AS price_cents,
-          tt.currency
+          tt.currency,
+          tt.discount_percent
        FROM ticket_types tt
        LEFT JOIN showtime_ticket_prices stp
          ON stp.ticket_type_code = tt.ticket_type_code
@@ -662,9 +665,39 @@ app.post(
       ticket_type_code: string;
       price_cents: number | string;
       currency: string;
+      discount_percent: number | string;
     }[]) {
+      const basePrice = Number(row.price_cents);
+      const discountPercent = Number(row.discount_percent);
+
+      if (
+        !Number.isSafeInteger(basePrice) ||
+        basePrice <= 0 ||
+        !Number.isFinite(discountPercent) ||
+        discountPercent < 0 ||
+        discountPercent > 100
+      ) {
+        throw Object.assign(
+          new Error("Invalid ticket price or discount."),
+          { status: 400 }
+        );
+      }
+
+      // Prices are stored in cents, so round the discounted amount
+      // to the nearest cent before charging and saving the booking.
+      const discountedPrice = Math.round(
+        (basePrice * (100 - discountPercent)) / 100
+      );
+
+      if (!Number.isSafeInteger(discountedPrice) || discountedPrice <= 0) {
+        throw Object.assign(
+          new Error("Invalid discounted ticket price."),
+          { status: 400 }
+        );
+      }
+
       prices.set(row.ticket_type_code, {
-        price: Number(row.price_cents),
+        price: discountedPrice,
         currency: row.currency,
       });
     }

@@ -215,12 +215,29 @@ function BookingSummary() {
     }));
   };
 
-  const getPrice = (ticketType: string): number => {
+  // Calculate the customer-facing price using the discount returned by the API.
+  // The backend independently recalculates the final amount at checkout.
+  const getBasePrice = (ticketType: string): number => {
     const price = ticketPrices.find(
       (item) => item.ticket_type_code === ticketType
     );
 
     return Number(price?.price_cents ?? 0);
+  };
+
+  const getDiscountPercent = (ticketType: string): number => {
+    const price = ticketPrices.find(
+      (item) => item.ticket_type_code === ticketType
+    );
+
+    return Number(price?.discount_percent ?? 0);
+  };
+
+  const getPrice = (ticketType: string): number => {
+    const basePrice = getBasePrice(ticketType);
+    const discountPercent = getDiscountPercent(ticketType);
+
+    return Math.round(basePrice * (100 - discountPercent) / 100);
   };
 
   const totalAmount = selectedSeats.reduce((total, seat) => {
@@ -446,7 +463,16 @@ function BookingSummary() {
                         value={price.ticket_type_code}
                       >
                         {price.display_name} –{" "}
-                        {formatPrice(Number(price.price_cents))}
+                        {formatPrice(
+                          Math.round(
+                            Number(price.price_cents) *
+                              (100 - Number(price.discount_percent)) /
+                              100
+                          )
+                        )}
+                        {Number(price.discount_percent) > 0
+                          ? ` (${Number(price.discount_percent)}% off)`
+                          : ""}
                       </option>
                     ))}
                   </select>
@@ -476,12 +502,15 @@ function BookingSummary() {
                 >
                   <span className="text-zinc-400">
                     {price.display_name} × {quantity}
+                    {Number(price.discount_percent) > 0 && (
+                      <span className="ml-2 text-emerald-400">
+                        ({Number(price.discount_percent)}% off)
+                      </span>
+                    )}
                   </span>
 
                   <span className="font-semibold">
-                    {formatPrice(
-                      Number(price.price_cents) * quantity
-                    )}
+                    {formatPrice(getPrice(price.ticket_type_code) * quantity)}
                   </span>
                 </div>
               );
