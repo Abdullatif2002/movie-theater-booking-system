@@ -96,7 +96,7 @@ function CorporateScreening() {
   };
 
   const inputClass =
-    "w-full rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-red-500";
+    "w-full rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-red-500 focus:ring-0";
 
   const labelClass =
     "mb-2 block text-sm font-medium text-zinc-300";

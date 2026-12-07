@@ -39,6 +39,7 @@ router.get(
         "paid",
         "expired",
         "failed",
+        "cancelled",
       ];
 
       if (status && !allowedStatuses.includes(status)) {

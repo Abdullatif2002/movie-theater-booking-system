@@ -88,6 +88,7 @@ router.get("/", async (req: Request, res: Response) => {
        JOIN movies m ON m.movie_id = s.movie_id
        JOIN screening_rooms r ON r.room_id = s.room_id
        JOIN cinemas c ON c.cinema_id = r.cinema_id
+       WHERE s.archived_at IS NULL
        ORDER BY s.screening_time ASC`
     );
 
@@ -450,6 +451,91 @@ router.patch("/:showtimeId/complete", async (req: Request, res: Response) => {
     return res.status(500).json({
       message: "Failed to complete showtime"
     });
+  }
+});
+
+
+// DELETE /api/management/showtimes/:showtimeId
+// Archive only showtimes whose screening time has already passed.
+// Booking/payment records remain linked to the showtime and are never deleted.
+router.delete("/:showtimeId", async (req: Request, res: Response) => {
+  const showtimeId = Number(req.params.showtimeId);
+
+  if (!Number.isInteger(showtimeId) || showtimeId <= 0) {
+    return res.status(400).json({ message: "Invalid showtime ID" });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const showtimeResult = await client.query(
+      `SELECT showtime_id, screening_time, status, archived_at
+       FROM showtimes
+       WHERE showtime_id = $1
+       FOR UPDATE`,
+      [showtimeId]
+    );
+
+    if (showtimeResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Showtime not found" });
+    }
+
+    const showtime = showtimeResult.rows[0];
+    if (showtime.archived_at) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "This showtime is already archived" });
+    }
+
+    // PostgreSQL TIMESTAMP is a local wall-clock value; compare it to database local time.
+    const pastResult = await client.query(
+      `SELECT $1::timestamp < LOCALTIMESTAMP AS is_past`,
+      [showtime.screening_time]
+    );
+
+    if (!pastResult.rows[0].is_past) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        message: "Only showtimes whose scheduled time has already passed can be archived. Running and future showtimes cannot be deleted."
+      });
+    }
+
+    const bookingCountResult = await client.query(
+      `SELECT COUNT(*)::INTEGER AS total
+       FROM bookings
+       WHERE showtime_id = $1`,
+      [showtimeId]
+    );
+    const bookingCount = Number(bookingCountResult.rows[0].total);
+
+    await client.query(
+      `UPDATE showtimes
+       SET archived_at = CURRENT_TIMESTAMP
+       WHERE showtime_id = $1`,
+      [showtimeId]
+    );
+
+    await client.query("COMMIT");
+    return res.status(200).json({
+      message: bookingCount > 0
+        ? `Past showtime archived. ${bookingCount} customer booking(s) and their payment history were preserved.`
+        : "Past showtime archived successfully.",
+      showtime_id: showtimeId,
+      preserved_bookings: bookingCount
+    });
+  } catch (error: any) {
+    await client.query("ROLLBACK");
+    if (error.code === "42703") {
+      return res.status(500).json({
+        message: "Archive support is not installed yet. Run the included database migration first."
+      });
+    }
+    console.error("Archive showtime error:", error);
+    return res.status(500).json({ message: "Failed to archive showtime" });
+  } finally {
+    client.release();
   }
 });
 

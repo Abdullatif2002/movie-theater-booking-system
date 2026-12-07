@@ -77,6 +77,7 @@ function CorporateScreeningManagement() {
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        cache: "no-store",
       });
 
       const data = await response.json();
@@ -269,6 +270,7 @@ function CorporateScreeningManagement() {
             </div>
 
             <button
+              type="button"
               onClick={() => void loadRequests()}
               disabled={loading}
               className="rounded-lg border border-white/10 px-4 py-2.5 text-sm font-semibold transition hover:border-red-500 disabled:opacity-50"

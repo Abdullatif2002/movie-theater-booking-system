@@ -1,5 +1,6 @@
 import { RequestHandler } from "express";
 import jwt from "jsonwebtoken";
+import { pool } from "../db";
 
 export type UserRole = "customer" | "staff" | "admin";
 
@@ -10,7 +11,7 @@ export interface AuthUser {
 }
 
 // Verify JWT token
-export const authenticateToken: RequestHandler = (
+export const authenticateToken: RequestHandler = async (
   req,
   res,
   next
@@ -58,12 +59,15 @@ if (!token) {
       });
     }
 
-    res.locals.authUser = {
-      userId,
-      email,
-      role,
-    } satisfies AuthUser;
+    const account = await pool.query(
+      "SELECT is_active FROM users WHERE user_id = $1",
+      [userId]
+    );
+    if (!account.rows.length || !account.rows[0].is_active) {
+      return res.status(403).json({ error: "This account is deactivated or unavailable." });
+    }
 
+    res.locals.authUser = { userId, email, role } satisfies AuthUser;
     next();
   } catch {
     return res.status(401).json({

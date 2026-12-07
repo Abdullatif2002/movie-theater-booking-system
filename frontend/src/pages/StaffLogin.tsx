@@ -51,7 +51,7 @@ function StaffLogin() {
       if (data.user.role === "admin") {
   navigate("/admin", { replace: true });
 } else {
-  navigate("/staff/corporate-screening", { replace: true });
+  navigate("/staff", { replace: true });
 }
     } catch (err) {
       setError(

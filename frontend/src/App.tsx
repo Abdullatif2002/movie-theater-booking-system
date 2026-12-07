@@ -17,6 +17,7 @@ import CustomerRegister from "./pages/CustomerRegister";
 import CustomerAccount from "./pages/CustomerAccount";
 import CorporateScreeningManagement from "./pages/CorporateScreeningManagement";
 import AdminDashboard from "./pages/AdminDashboard";
+import StaffDashboard from "./pages/StaffDashboard";
 
 export interface Movie {
   movie_id: number;
@@ -316,7 +317,8 @@ function App() {
       <Route path="/account" element={<CustomerAccount />} />
       <Route path="/admin/*" element={<AdminDashboard />}/>
 
-     <Route path="/staff/corporate-screening" element={<CorporateScreeningManagement />}/>
+     <Route path="/staff" element={<StaffDashboard />} />
+      <Route path="/staff/corporate-screening" element={<CorporateScreeningManagement />}/>
 
       <Route
         path="/showtimes/:showtimeId/seats"

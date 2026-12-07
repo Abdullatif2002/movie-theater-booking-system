@@ -150,6 +150,73 @@ if ((duplicateSeat.rowCount ?? 0) > 0) {
   }
 });
 
+// POST /api/seats/rooms/:roomId/bulk - Generate a seating layout in one request
+router.post("/rooms/:roomId/bulk", async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const roomId = Number(req.params.roomId);
+    const { rows, seats_per_row, is_accessible = false } = req.body as {
+      rows?: string[]; seats_per_row?: number; is_accessible?: boolean;
+    };
+
+    if (!Number.isInteger(roomId) || roomId <= 0 ||
+        !Array.isArray(rows) || rows.length === 0 || rows.length > 26 ||
+        rows.some((label) => typeof label !== "string" || !/^[A-Z]$/.test(label)) ||
+        new Set(rows).size !== rows.length ||
+        !Number.isInteger(seats_per_row) || seats_per_row! < 1 || seats_per_row! > 30 ||
+        typeof is_accessible !== "boolean") {
+      return res.status(400).json({ message: "Provide unique row labels (A-Z), 1-30 seats per row, and a valid accessibility setting." });
+    }
+
+    await client.query("BEGIN");
+    const room = await client.query(
+      "SELECT room_id, capacity FROM screening_rooms WHERE room_id = $1 FOR UPDATE", [roomId]
+    );
+    if (room.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Screening room not found" });
+    }
+
+    const existing = await client.query(
+      "SELECT row_label, seat_number FROM seats WHERE room_id = $1", [roomId]
+    );
+    const existingKeys = new Set(existing.rows.map((seat: { row_label: string; seat_number: number }) => `${seat.row_label}:${seat.seat_number}`));
+    const toCreate: Array<{ row: string; number: number }> = [];
+    for (const row of rows) {
+      for (let number = 1; number <= seats_per_row!; number++) {
+        if (!existingKeys.has(`${row}:${number}`)) toCreate.push({ row, number });
+      }
+    }
+
+    const currentCount = Number(existing.rowCount || 0);
+    if (currentCount + toCreate.length > Number(room.rows[0].capacity)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: `This layout needs ${currentCount + toCreate.length} seats, but this room capacity is ${room.rows[0].capacity}.` });
+    }
+
+    for (const seat of toCreate) {
+      await client.query(
+        `INSERT INTO seats (room_id, row_label, seat_number, is_accessible) VALUES ($1, $2, $3, $4)`,
+        [roomId, seat.row, seat.number, is_accessible]
+      );
+    }
+    await client.query("COMMIT");
+    return res.status(201).json({
+      message: toCreate.length ? `Created ${toCreate.length} seats successfully.` : "All requested seats already exist.",
+      created: toCreate.length,
+      existing: currentCount,
+      total: currentCount + toCreate.length,
+    });
+  } catch (error: any) {
+    await client.query("ROLLBACK");
+    if (error.code === "23505") return res.status(409).json({ message: "A duplicate seat position already exists." });
+    console.error("Bulk create seats error:", error);
+    return res.status(500).json({ message: "Failed to generate seating layout." });
+  } finally {
+    client.release();
+  }
+});
+
 // PATCH /api/seats/:seatId - Update a seat
 router.patch("/:seatId", async (req: Request, res: Response) => {
   try {
