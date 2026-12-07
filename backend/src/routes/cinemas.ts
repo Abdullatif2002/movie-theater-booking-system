@@ -14,6 +14,7 @@ router.get("/", async (_req: Request, res: Response) => {
     const result = await pool.query(
       `SELECT cinema_id, name, location
        FROM cinemas
+       WHERE archived_at IS NULL
        ORDER BY cinema_id ASC`
     );
 
@@ -95,7 +96,7 @@ router.patch("/:cinemaId", async (req: Request, res: Response) => {
     }
 
     const existing = await pool.query(
-      "SELECT cinema_id FROM cinemas WHERE cinema_id = $1",
+      "SELECT cinema_id FROM cinemas WHERE cinema_id = $1 AND archived_at IS NULL",
       [cinemaId]
     );
 
@@ -142,8 +143,9 @@ router.delete("/:cinemaId", async (req: Request, res: Response) => {
     }
 
     const result = await pool.query(
-      `DELETE FROM cinemas
-       WHERE cinema_id = $1
+      `UPDATE cinemas
+       SET archived_at = CURRENT_TIMESTAMP
+       WHERE cinema_id = $1 AND archived_at IS NULL
        RETURNING cinema_id, name, location`,
       [cinemaId]
     );
@@ -155,14 +157,14 @@ router.delete("/:cinemaId", async (req: Request, res: Response) => {
     }
 
     return res.status(200).json({
-      message: "Cinema deleted successfully",
+      message: "Cinema hall archived successfully. Its rooms, showtimes and booking history have been preserved.",
       cinema: result.rows[0],
     });
   } catch (error: any) {
     if (error.code === "23503") {
       return res.status(409).json({
         message:
-          "Cannot delete this cinema because it has associated screening rooms.",
+          "Cinema hall could not be archived because related records prevent the operation.",
       });
     }
 

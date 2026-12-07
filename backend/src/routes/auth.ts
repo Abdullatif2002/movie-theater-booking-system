@@ -78,7 +78,7 @@ router.post("/login", async (req: Request, res: Response) => {
 
   try {
     const result = await pool.query(
-      `SELECT user_id, full_name, email, password_hash, role
+      `SELECT user_id, full_name, email, password_hash, role, is_active, avatar_url
        FROM users
        WHERE LOWER(email) = LOWER($1)
        LIMIT 1`,
@@ -92,6 +92,10 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     const user = result.rows[0];
+
+    if (!user.is_active) {
+      return res.status(403).json({ error: "This account has been deactivated. Please contact CINEMAX administration." });
+    }
 
     // Allow only supported user roles
     if (!["customer", "staff", "admin"].includes(user.role)) {
@@ -131,6 +135,7 @@ router.post("/login", async (req: Request, res: Response) => {
         full_name: user.full_name,
         email: user.email,
         role: user.role,
+        avatar_url: user.avatar_url || null,
       },
     });
 
@@ -159,5 +164,63 @@ router.get(
     });
   }
 );
+
+
+// Get the complete customer profile for the signed-in account.
+router.get("/profile", authenticateToken, async (_req: Request, res: Response) => {
+  const user = res.locals.authUser as AuthUser;
+  try {
+    const result = await pool.query(
+      `SELECT user_id, full_name, email, phone, address, avatar_url, role
+       FROM users WHERE user_id = $1 AND is_active = TRUE`,
+      [user.userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: "Profile not found." });
+    return res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error("Profile fetch error:", error);
+    return res.status(500).json({ error: "Unable to load profile." });
+  }
+});
+
+// Update customer profile fields and optional base64 image.
+router.patch("/profile", authenticateToken, async (req: Request, res: Response) => {
+  const user = res.locals.authUser as AuthUser;
+  const { full_name, email, phone, address, avatar_url } = req.body;
+  if (full_name !== undefined && (typeof full_name !== "string" || !full_name.trim()))
+    return res.status(400).json({ error: "Full name is required." });
+  if (email !== undefined && (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())))
+    return res.status(400).json({ error: "Enter a valid email address." });
+  if (avatar_url !== undefined && avatar_url !== null &&
+      (typeof avatar_url !== "string" || avatar_url.length > 4_500_000 ||
+       !/^data:image\/(png|jpeg|webp);base64,/.test(avatar_url)))
+    return res.status(400).json({ error: "Profile photo must be PNG, JPG or WebP and under 3 MB." });
+  try {
+    const result = await pool.query(
+      `UPDATE users SET
+         full_name = COALESCE($1, full_name),
+         email = COALESCE(LOWER($2), email),
+         phone = COALESCE($3, phone),
+         address = COALESCE($4, address),
+         avatar_url = COALESCE($5, avatar_url)
+       WHERE user_id = $6 AND is_active = TRUE
+       RETURNING user_id, full_name, email, phone, address, avatar_url, role`,
+      [
+        full_name === undefined ? null : full_name.trim(),
+        email === undefined ? null : email.trim(),
+        phone === undefined ? null : String(phone).trim(),
+        address === undefined ? null : String(address).trim(),
+        avatar_url === undefined ? null : avatar_url,
+        user.userId,
+      ]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: "Profile not found." });
+    return res.json({ message: "Profile updated successfully.", user: result.rows[0] });
+  } catch (error: any) {
+    if (error.code === "23505") return res.status(409).json({ error: "This email is already used by another account." });
+    console.error("Profile update error:", error);
+    return res.status(500).json({ error: "Unable to update profile." });
+  }
+});
 
 export default router;

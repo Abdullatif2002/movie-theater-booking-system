@@ -21,6 +21,7 @@ router.get("/", async (_req: Request, res: Response) => {
          c.location AS cinema_location
        FROM screening_rooms r
        JOIN cinemas c ON c.cinema_id = r.cinema_id
+       WHERE c.archived_at IS NULL
        ORDER BY r.room_id ASC`
     );
 
@@ -55,7 +56,7 @@ router.post("/", async (req: Request, res: Response) => {
     }
 
     const cinema = await pool.query(
-      "SELECT cinema_id FROM cinemas WHERE cinema_id = $1",
+      "SELECT cinema_id FROM cinemas WHERE cinema_id = $1 AND archived_at IS NULL",
       [Number(cinema_id)]
     );
 
@@ -157,45 +158,100 @@ router.patch("/:roomId", async (req: Request, res: Response) => {
 });
 
 // DELETE /api/rooms/:roomId - Delete a screening room
+// Admin may remove a room and its unbooked schedule. Booking history is protected.
 router.delete("/:roomId", async (req: Request, res: Response) => {
-  try {
-    const roomId = Number(req.params.roomId);
+  const roomId = Number(req.params.roomId);
 
-    if (!Number.isInteger(roomId) || roomId <= 0) {
-      return res.status(400).json({
-        message: "Invalid room ID",
+  if (!Number.isInteger(roomId) || roomId <= 0) {
+    return res.status(400).json({
+      message: "Invalid room ID",
+    });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const roomResult = await client.query(
+      `SELECT room_id, cinema_id, room_name, capacity
+       FROM screening_rooms
+       WHERE room_id = $1
+       FOR UPDATE`,
+      [roomId]
+    );
+
+    if (roomResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        message: "Screening room not found",
       });
     }
 
-    const result = await pool.query(
+    // Never delete bookings or their seat history as part of room deletion.
+    const bookingResult = await client.query(
+      `SELECT COUNT(*)::INTEGER AS total
+       FROM bookings b
+       JOIN showtimes st ON st.showtime_id = b.showtime_id
+       WHERE st.room_id = $1`,
+      [roomId]
+    );
+
+    const bookingCount = Number(bookingResult.rows[0].total);
+
+    if (bookingCount > 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        message: `This room has ${bookingCount} booking(s). To protect customer booking and payment history, cancel or retain this room instead of deleting it.`,
+        bookings: bookingCount,
+      });
+    }
+
+    // No bookings exist: remove dependent prices and unbooked showtimes first.
+    // This also supports databases where the ticket-price FK was created without CASCADE.
+    await client.query(
+      `DELETE FROM showtime_ticket_prices
+       WHERE showtime_id IN (
+         SELECT showtime_id FROM showtimes WHERE room_id = $1
+       )`,
+      [roomId]
+    );
+
+    await client.query(
+      `DELETE FROM showtimes WHERE room_id = $1`,
+      [roomId]
+    );
+
+    // Seats are configured with ON DELETE CASCADE from screening_rooms.
+    const deletedRoom = await client.query(
       `DELETE FROM screening_rooms
        WHERE room_id = $1
        RETURNING room_id, cinema_id, room_name, capacity`,
       [roomId]
     );
 
-    if (result.rowCount === 0) {
-      return res.status(404).json({
-        message: "Screening room not found",
-      });
-    }
+    await client.query("COMMIT");
 
     return res.status(200).json({
-      message: "Screening room deleted successfully",
-      room: result.rows[0],
+      message: "Screening room and its unbooked showtimes were deleted. Customer booking history was not affected.",
+      room: deletedRoom.rows[0],
     });
   } catch (error: any) {
+    await client.query("ROLLBACK");
+
     if (error.code === "23503") {
       return res.status(409).json({
-        message:
-          "Cannot delete this room because it has associated showtimes or bookings.",
+        message: "This room still has linked records and cannot be deleted safely.",
       });
     }
 
     console.error("Delete room error:", error);
+    const detail = error instanceof Error ? error.message : String(error);
     return res.status(500).json({
-      message: "Failed to delete screening room",
+      message: `Failed to delete screening room: ${detail}`,
     });
+  } finally {
+    client.release();
   }
 });
 

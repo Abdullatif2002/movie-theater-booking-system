@@ -2,15 +2,69 @@
 :root { color-scheme: dark; }
 body { min-width: 320px; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+button:focus-visible, a:focus-visible {
   outline: 2px solid #f87171;
   outline-offset: 3px;
 }
-.date-time-input { color-scheme: dark; }
+/* Inputs use one clean focus treatment; avoid the browser outline doubling the Tailwind border. */
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+input, select, textarea { color-scheme: dark; }
+.date-time-input {
+  color-scheme: dark;
+  color: #f4f4f5;
+  accent-color: #ef4444;
+}
 .date-time-input::-webkit-calendar-picker-indicator {
-  filter: invert(1);
-  opacity: 0.9;
+  filter: brightness(0) invert(1) !important;
+  opacity: 1 !important;
   cursor: pointer;
+  background-color: transparent;
 }
 .date-time-input::-webkit-clear-button,
-.date-time-input::-webkit-inner-spin-button { filter: invert(1); }
+.date-time-input::-webkit-inner-spin-button {
+  filter: invert(1) brightness(1.8);
+}
+/* CINEMAX management portal refinements */
+::selection { background: rgba(220,38,38,.85); color: #fff; }
+button, a { transition: color .18s ease, background-color .18s ease, border-color .18s ease, transform .18s ease; }
+button:active { transform: translateY(1px); }
+
+.date-time-input::-webkit-datetime-edit,
+.date-time-input::-webkit-datetime-edit-fields-wrapper,
+.date-time-input::-webkit-datetime-edit-text,
+.date-time-input::-webkit-datetime-edit-month-field,
+.date-time-input::-webkit-datetime-edit-day-field,
+.date-time-input::-webkit-datetime-edit-year-field,
+.date-time-input::-webkit-datetime-edit-hour-field,
+.date-time-input::-webkit-datetime-edit-minute-field,
+.date-time-input::-webkit-datetime-edit-ampm-field {
+  color: #f4f4f5;
+}
+.date-time-input::-webkit-inner-spin-button {
+  filter: brightness(0) invert(1) !important;
+  opacity: 1 !important;
+}
+
+/* Now Showing search: keep the border on the outer search container only. */
+#movie-search,
+#movie-search:hover,
+#movie-search:focus,
+#movie-search:focus-visible,
+#movie-search:active {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+#movie-search::-webkit-search-decoration,
+#movie-search::-webkit-search-cancel-button,
+#movie-search::-webkit-search-results-button,
+#movie-search::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}

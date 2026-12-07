@@ -1,19 +1,47 @@
+
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [customer, setCustomer] = useState<{ full_name?: string; role?: string } | null>(null);
+  const [customer, setCustomer] = useState<{ full_name?: string; role?: string; avatar_url?: string | null } | null>(null);
   const location = useLocation();
 
   useEffect(() => {
+    let active = true;
     try {
       const stored = JSON.parse(sessionStorage.getItem("cinemax_user") || "null");
       setCustomer(stored?.role === "customer" ? stored : null);
+      const token = sessionStorage.getItem("cinemax_token");
+      if (stored?.role === "customer" && token) {
+        fetch("http://localhost:3000/api/auth/profile", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }).then(async response => {
+          if (!response.ok) return;
+          const payload = await response.json();
+          if (!active || !payload.user) return;
+          const updated = { ...stored, full_name: payload.user.full_name, email: payload.user.email, avatar_url: payload.user.avatar_url || null };
+          sessionStorage.setItem("cinemax_user", JSON.stringify(updated));
+          setCustomer(updated);
+        }).catch(() => undefined);
+      }
     } catch {
       setCustomer(null);
     }
+    return () => { active = false; };
   }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    const syncCustomer = () => {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem("cinemax_user") || "null");
+        setCustomer(stored?.role === "customer" ? stored : null);
+      } catch { setCustomer(null); }
+    };
+    window.addEventListener("cinemax:user-updated", syncCustomer);
+    return () => window.removeEventListener("cinemax:user-updated", syncCustomer);
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -30,7 +58,7 @@ function Navbar() {
         </Link>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Link to="/" className={linkClass}>Home</Link>
+          <Link to="/#home" className={linkClass}>Home</Link>
           <Link to="/#movies" className={linkClass}>Movies</Link>
           <Link to="/corporate-screening" className={linkClass}>Corporate Screening</Link>
           <Link to="/#contact" className={linkClass}>Contact</Link>
@@ -38,9 +66,24 @@ function Navbar() {
 
         <div className="hidden items-center gap-2 md:flex">
           {customer ? (
-            <Link to="/account" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white transition hover:border-red-500/40 hover:bg-white/[0.07]">
-              <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-black">{customer.full_name?.charAt(0).toUpperCase() || "C"}</span>
-              {customer.full_name || "My Account"}
+            <Link
+              to="/account"
+              className="inline-flex min-h-14 items-center justify-center gap-3 whitespace-nowrap rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold leading-none text-white transition hover:border-red-500/40 hover:bg-white/[0.07]"
+            >
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-red-500/40 bg-red-600 text-xs font-black leading-none">
+                {customer.avatar_url ? (
+                  <img
+                    src={customer.avatar_url}
+                    alt=""
+                    className="block h-full w-full object-cover"
+                  />
+                ) : (
+                  customer.full_name?.charAt(0).toUpperCase() || "C"
+                )}
+              </span>
+              <span className="inline-flex items-center leading-none">
+                {customer.full_name || "My Account"}
+              </span>
             </Link>
           ) : (
             <Link to="/customer/login" className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-zinc-200 transition hover:border-red-500/50 hover:text-white">Customer Login</Link>
