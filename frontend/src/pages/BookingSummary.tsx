@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
 interface Seat {
   seat_id: number;
@@ -106,11 +107,11 @@ function BookingSummary() {
           pricesResponse,
         ] = await Promise.all([
           fetch(
-            `http://localhost:3000/api/showtimes/${showtimeId}/seats`
+            `${API_BASE}/showtimes/${showtimeId}/seats`
           ),
-          fetch("http://localhost:3000/api/movies"),
+          fetch(`${API_BASE}/movies`),
           fetch(
-            `http://localhost:3000/api/showtimes/${showtimeId}/ticket-prices`
+            `${API_BASE}/showtimes/${showtimeId}/ticket-prices`
           ),
         ]);
 
@@ -313,7 +314,7 @@ function BookingSummary() {
       }));
 
       const response = await fetch(
-        "http://localhost:3000/api/checkout-sessions",
+        `${API_BASE}/checkout-sessions`,
         {
           method: "POST",
           headers: {

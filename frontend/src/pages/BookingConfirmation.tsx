@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
 interface Booking {
   booking_id: number;
@@ -74,7 +75,7 @@ function BookingConfirmation() {
         }
 
         const response = await fetch(
-          `http://localhost:3000/api/bookings/${bookingId}`,
+          `${API_BASE}/bookings/${bookingId}`,
           {
             cache: "no-store",
             headers: {
@@ -158,7 +159,7 @@ function BookingConfirmation() {
       setContinueError("");
 
       const response = await fetch(
-        `http://localhost:3000/api/bookings/${bookingId}/continue-payment`,
+        `${API_BASE}/bookings/${bookingId}/continue-payment`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
@@ -204,7 +205,7 @@ function BookingConfirmation() {
       setCancelError("");
 
       const response = await fetch(
-        `http://localhost:3000/api/bookings/${bookingId}/cancel`,
+        `${API_BASE}/bookings/${bookingId}/cancel`,
         {
           method: "POST",
           headers: {
@@ -222,7 +223,7 @@ function BookingConfirmation() {
 
       // Refresh booking details so the cancelled status and released seats appear.
       const refreshResponse = await fetch(
-        `http://localhost:3000/api/bookings/${bookingId}`,
+        `${API_BASE}/bookings/${bookingId}`,
         {
           cache: "no-store",
           headers: {

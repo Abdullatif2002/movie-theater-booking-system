@@ -1,8 +1,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
-const API_URL = "http://localhost:3000/api/corporate-screening";
+const API_URL = `${API_BASE}/corporate-screening`;
 
 type RequestStatus = "pending" | "contacted" | "approved" | "rejected";
 

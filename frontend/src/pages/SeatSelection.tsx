@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
 interface Seat {
   seat_id: number;
@@ -52,7 +53,7 @@ function SeatSelection() {
         setError("");
 
         const response = await fetch(
-          `http://localhost:3000/api/showtimes/${showtimeId}/seats`
+          `${API_BASE}/showtimes/${showtimeId}/seats`
         );
 
         if (!response.ok) {

@@ -2,8 +2,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
-const API_URL = "http://localhost:3000/api/auth/login";
+const API_URL = `${API_BASE}/auth/login`;
 
 function CustomerLogin() {
   const navigate = useNavigate();

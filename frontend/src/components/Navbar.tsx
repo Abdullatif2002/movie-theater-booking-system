@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -14,7 +15,7 @@ function Navbar() {
       setCustomer(stored?.role === "customer" ? stored : null);
       const token = sessionStorage.getItem("cinemax_token");
       if (stored?.role === "customer" && token) {
-        fetch("http://localhost:3000/api/auth/profile", {
+        fetch(`${API_BASE}/auth/profile`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
         }).then(async response => {

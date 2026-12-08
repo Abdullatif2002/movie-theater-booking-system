@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
-const API = "http://localhost:3000/api";
+const API = `${API_BASE}`;
 const field = "w-full rounded-xl border border-white/10 bg-[#09090d] px-3 py-3 text-sm text-white outline-none focus:border-red-500";
 const btn = "rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold hover:bg-red-500 disabled:opacity-50";
 const lightBtn = "rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-red-500";

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { API_BASE } from "../config/api";
 
 type Profile = {
   user_id?: number;
@@ -27,7 +28,7 @@ const statusStyle: Record<string, string> = {
   expired: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   failed: "bg-red-500/10 text-red-300 border-red-500/20",
 };
-const API = "http://localhost:3000/api";
+const API = `${API_BASE}`;
 const emptyProfile: Profile = { full_name: "", email: "", phone: "", address: "", avatar_url: null };
 
 export default function CustomerAccount() {
