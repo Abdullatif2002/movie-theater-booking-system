@@ -3,8 +3,9 @@ import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { API_BASE } from "../config/api";
 
-const API_URL = "http://localhost:3000/api/corporate-screening";
+const API_URL = `${API_BASE}/corporate-screening`;
 
 function getToday() {
   const today = new Date();

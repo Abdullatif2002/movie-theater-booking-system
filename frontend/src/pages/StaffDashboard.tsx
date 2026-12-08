@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { API_BASE } from "../config/api";
 
-const API = "http://localhost:3000/api";
+const API = `${API_BASE}`;
 type Reservation = {
   booking_id: number; customer_name: string; customer_email: string;
   movie_title: string; screening_time: string; cinema_name: string;

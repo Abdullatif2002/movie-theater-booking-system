@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Movie } from "../App";
+import { API_BASE } from "../config/api";
 
 interface Showtime {
   showtime_id: number;
@@ -32,9 +33,9 @@ function MovieDetails() {
         setError("");
 
         const [moviesResponse, showtimesResponse] = await Promise.all([
-          fetch("http://localhost:3000/api/movies"),
+          fetch(`${API_BASE}/movies`),
           fetch(
-            `http://localhost:3000/api/movies/${movieId}/showtimes`
+            `${API_BASE}/movies/${movieId}/showtimes`
           ),
         ]);
 

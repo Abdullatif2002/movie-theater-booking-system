@@ -18,6 +18,7 @@ import CustomerAccount from "./pages/CustomerAccount";
 import CorporateScreeningManagement from "./pages/CorporateScreeningManagement";
 import AdminDashboard from "./pages/AdminDashboard";
 import StaffDashboard from "./pages/StaffDashboard";
+import { API_BASE } from "./config/api";
 
 export interface Movie {
   movie_id: number;
@@ -58,8 +59,8 @@ function HomePage() {
         setError("");
 
         const [healthResponse, moviesResponse] = await Promise.all([
-          fetch("http://localhost:3000/api/health"),
-          fetch("http://localhost:3000/api/movies"),
+          fetch(`${API_BASE}/health`),
+          fetch(`${API_BASE}/movies`),
         ]);
 
         if (!healthResponse.ok || !moviesResponse.ok) {
